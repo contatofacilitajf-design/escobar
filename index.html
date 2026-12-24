@@ -361,9 +361,9 @@ function cxCalc(){const ini=cxIni(),s0=+cfg.cxIni||0;let ap=0,rt=0,rec=0,emp=0;
 function dvCalc(){const p=finAbertura(finAddD(today(),1)),teria=cxCalc().saldo;return{p,teria,deve:p==null?null:Math.max(0,-p),sobra:p==null?null:Math.round((teria+Math.min(0,p))*100)/100}}
 function dvBox(){const D=dvCalc(),m=v=>(v<0?'− ':'')+R(Math.abs(v));if(D.p==null)return '';
   return `<div class="c" style="border:2px solid ${D.deve>0?'#dc2626':'var(--gr)'};margin-top:12px"><h3 style="margin:0 0 8px">Devemos ao Escobar</h3>
-  <div class="row"><div><b>Meu saldo pessoal</b><div class="mu">${D.deve>0?'negativo: é o que usamos do Escobar':'positivo: não usamos nada do Escobar'}</div></div><b style="font-size:20px" class="${D.p<0?'late':'ok'}">${m(D.p)}</b></div>
-  <div class="row"><div><b>O Escobar teria que ter</b><div class="mu">recebido dos clientes menos o emprestado</div></div><b>${m(D.teria)}</b></div>
-  <div class="row"><div><b>Tirando o que usamos, sobra</b><div class="mu">${D.sobra<0?'usamos mais do que o Escobar tinha':'dinheiro do Escobar que ainda tem que estar com vocês'}</div></div><b class="${D.sobra<0?'late':''}">${m(D.sobra)}</b></div></div>`}
+  <div class="row"><div><b>Meu saldo pessoal</b><div class="mu">${D.deve>0?'negativo: é o que usamos do Escobar':'positivo: não usamos nada do Escobar'}</div></div><b style="font-size:20px;white-space:nowrap" class="${D.p<0?'late':'ok'}">${m(D.p)}</b></div>
+  <div class="row"><div><b>O Escobar teria que ter</b><div class="mu">recebido dos clientes menos o emprestado</div></div><b style="white-space:nowrap">${m(D.teria)}</b></div>
+  <div class="row"><div><b>Tirando o que usamos, sobra</b><div class="mu">${D.sobra<0?'usamos mais do que o Escobar tinha':'dinheiro do Escobar que ainda tem que estar com vocês'}</div></div><b style="white-space:nowrap" class="${D.sobra<0?'late':''}">${m(D.sobra)}</b></div></div>`}
 function cxBox(){const X=cxCalc(),L=[...trfs].sort((a,b)=>(b.d||'').localeCompare(a.d||''));
   return `<div class="c" style="border:2px solid var(--ac)"><h2 style="margin:0 0 6px"> Caixa Escobar</h2><div class="row" style="background:var(--ac2);border-radius:10px;padding:10px"><div><b>Saldo agora</b><div class="mu">${X.ini<='2000-01-01'?'desde o primeiro empréstimo':'desde '+fd(X.ini)}</div></div><b style="font-size:20px" class="${X.saldo<0?'late':'ok'}">${R(X.saldo)}</b></div>
   <div class="mu" style="margin:8px 0">Saldo inicial ${R(X.s0)} + aportes do Arthur ${R(X.ap)} + recebido dos clientes ${R(X.rec)} − emprestado ${R(X.emp)} − retiradas p/ DINHEIRO TOTAL ${R(X.rt)}</div>
