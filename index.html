@@ -357,19 +357,49 @@ function cxCalc(){const ini=cxIni(),s0=+cfg.cxIni||0;let ap=0,rt=0,rec=0,emp=0;
   trfs.forEach(t=>{if((t.d||'')<ini)return;if(t.tipo==='aporte')ap+=+t.v||0;else rt+=+t.v||0});
   loans.forEach(l=>{if((l.start||'')>=ini)emp+=+l.value||0;(l.sch||[]).forEach(i=>{if(i.paid&&(i.paidOn||'')>=ini)rec+=+i.val||0})});
   return {ini,s0,ap,rt,rec,emp,saldo:Math.round((s0+ap-rt+rec-emp)*100)/100}}
+/* ----- Devemos ao Escobar: dinheiro do caixa usado no pessoal (transf 'retirada') menos o devolvido (transf 'aporte' com dev) ----- */
+const dvR=v=>Math.round(v*100)/100;
+function dvCalc(){const X=cxCalc();let us=0,dv=0;trfs.forEach(t=>{if((t.d||'')<X.ini)return;if(t.tipo==='retirada')us+=+t.v||0;else if(t.dev)dv+=+t.v||0});
+  const deve=dvR(us-dv);return{X,us:dvR(us),dv:dvR(dv),deve,guard:X.saldo,teria:dvR(X.saldo+deve)}}
+const dvNome=t=>t.tipo==='retirada'?'Usado no pessoal':t.dev?'Devolvido ao Escobar':'Aporte do Arthur';
+function dvBox(){const D=dvCalc(),L=trfs.filter(t=>t.tipo==='retirada'||t.dev).sort((a,b)=>(b.d||'').localeCompare(a.d||''));
+  return `<div class="c" style="border:2px solid ${D.deve>0?'#dc2626':'var(--gr)'};margin-top:12px"><h3 style="margin:0 0 8px">Devemos ao Escobar</h3>
+  <div class="row"><div><b>Teria que ter</b><div class="mu">no caixa do Escobar hoje</div></div><b>${R(D.teria)}</b></div>
+  <div class="row"><div><b>Está guardado</b><div class="mu">sobe quando um cliente paga</div></div><b class="${D.guard<0?'late':''}">${R(D.guard)}</b></div>
+  <div class="row"><div><b>Estamos devendo</b><div class="mu">usado no pessoal e ainda não devolvido</div></div><b style="font-size:20px" class="${D.deve>0?'late':'ok'}">${R(D.deve)}</b></div>
+  <div class="g2" style="margin-top:8px"><button class="b" style="margin:0;background:#d97706" onclick="dvNovo('usei')">Usei do Escobar</button><button class="b" style="margin:0" onclick="dvNovo('devolvi')">Devolvi</button></div>
+  <details style="margin-top:10px"><summary class="mu" style="cursor:pointer">Como chega nesse valor</summary><div class="mu" style="margin-top:6px">Colocado no começo ${R(D.X.s0)}${D.X.ap-D.dv>0?' + aportes '+R(D.X.ap-D.dv):''} + recebido dos clientes ${R(D.X.rec)} − emprestado ${R(D.X.emp)} = ${R(D.teria)}</div></details>
+  <details style="margin-top:8px"><summary class="mu" style="cursor:pointer">Usos e devoluções (${L.length})</summary>${L.map(t=>`<div class="row"><div><b>${dvNome(t)}</b><div class="mu">${fd(t.d)}${t.obs?' · '+esc(t.obs):''}</div></div><div style="text-align:right"><b>${R(t.v)}</b><br><button class="b s" style="margin-top:4px" onclick="tfDel('${t.id}')">Apagar</button></div></div>`).join('')||'<p class="mu">Nenhum ainda.</p>'}</details></div>`}
+function dvNovo(q){const D=dvCalc(),us=q==='usei',sug=us?Math.max(0,D.guard):0;document.getElementById('dvModal')?.remove();
+  const m=document.createElement('div');m.id='dvModal';m.style.cssText='position:fixed;inset:0;z-index:50;background:#0009;display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto';
+  m.innerHTML=`<div class="c" style="max-width:420px;width:100%;margin:auto"><h2 style="margin:0 0 6px">${us?'Usei do Escobar':'Devolvi ao Escobar'}</h2><div class="mu">${us?'Está guardado: '+R(D.guard)+'. O valor entra no saldo pessoal e aumenta a dívida.':'Estamos devendo: '+R(D.deve)+'. O valor sai do saldo pessoal e diminui a dívida.'}</div>
+  <label>Valor (R$)</label><input id="dvV" type="number" inputmode="decimal" step="0.01" min="0.01" value="${sug?sug.toFixed(2):''}"><label>Data</label><input id="dvD" type="date" value="${today()}"><label>Observação</label><input id="dvO" placeholder="${us?'Ex.: aluguel, mercado':'Ex.: Pix para a conta do Escobar'}">
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="b s" style="flex:1;margin:0" onclick="document.getElementById('dvModal').remove()">Cancelar</button><button class="b" id="dvOk" style="flex:1;margin:0" onclick="dvSalva('${q}')">Salvar</button></div></div>`;
+  document.body.appendChild(m)}
+async function dvSalva(q){const us=q==='usei',D=dvCalc(),d=$('#dvD').value,v=dvR(+String($('#dvV').value).replace(',','.')),obs=$('#dvO').value.trim(),bt=$('#dvOk');
+  if(!d||!(v>0))return say('Coloque a data e o valor.');
+  if(!us&&v>D.deve+0.004)return say('Vocês devem '+R(D.deve)+'. Para colocar dinheiro novo, use Aporte do Arthur no Caixa.');
+  if(bt.disabled)return;bt.disabled=true;
+  if(us&&v>D.guard+0.004&&!await askC('Esse valor é maior do que está guardado ('+R(D.guard)+'). Salvar mesmo assim?')){bt.disabled=false;return}
+  const id='t'+Date.now().toString(36);
+  try{await db.collection('transf').doc(id).set({d,v,tipo:us?'retirada':'aporte',...(us?{}:{dev:true}),obs})}catch(e){bt.disabled=false;return say('Não foi possível salvar.')}
+  const ok=await finPut('entry','esc_'+id,{group:'esc_'+id,title:us?'Dinheiro do Escobar (usado)':'Devolução ao Escobar',type:us?'receivable':'payable',amount:v,due:d,status:'paid',paid_at:d,account_id:null,category_id:us?'renda_escobar':'default_financeiro_devolucao_escobar',notes:obs,installment_no:null,installment_total:null,repeat_label:'',created_at:today()});
+  if(!ok){try{await db.collection('transf').doc(id).delete()}catch(e){}bt.disabled=false;return}
+  document.getElementById('dvModal')?.remove();render();say(us?'Uso do Escobar salvo.':'Devolução salva.')}
 function cxBox(){const X=cxCalc(),L=[...trfs].sort((a,b)=>(b.d||'').localeCompare(a.d||''));
   return `<div class="c" style="border:2px solid var(--ac)"><h2 style="margin:0 0 6px"> Caixa Escobar</h2><div class="row" style="background:var(--ac2);border-radius:10px;padding:10px"><div><b>Saldo agora</b><div class="mu">${X.ini<='2000-01-01'?'desde o primeiro empréstimo':'desde '+fd(X.ini)}</div></div><b style="font-size:20px" class="${X.saldo<0?'late':'ok'}">${R(X.saldo)}</b></div>
-  <div class="mu" style="margin:8px 0">Saldo inicial ${R(X.s0)} + aportes do Arthur ${R(X.ap)} + recebido dos clientes ${R(X.rec)} − emprestado ${R(X.emp)} − retiradas p/ DINHEIRO TOTAL ${R(X.rt)}</div>
+  <div class="mu" style="margin:8px 0">Saldo inicial ${R(X.s0)} + aportes e devoluções ${R(X.ap)} + recebido dos clientes ${R(X.rec)} − emprestado ${R(X.emp)} − usado no pessoal ${R(X.rt)}</div>
   ${X.saldo<0?'<div class="mu" style="color:#dc2626;font-weight:600">Caixa negativo: falta lançar o aporte do Arthur que pagou algum empréstimo.</div>':''}
-  <div class="mu" style="margin-top:6px">No financeiro (MUDANÇA DE VIDA) lance só estas transferências no DINHEIRO TOTAL: aporte = saída do DINHEIRO TOTAL, retirada = entrada no DINHEIRO TOTAL.</div>
+  <div class="mu" style="margin-top:6px">Aporte é dinheiro novo colocado no Escobar. Para usar ou devolver, use os botões de "Devemos ao Escobar".</div>
   <div class="g2" style="margin-top:8px"><div><label>Data</label><input type="date" id="tfd" value="${today()}"></div><div><label>Valor (R$)</label><input type="number" id="tfv" inputmode="decimal" step="0.01"></div></div>
   <label>Observação</label><input id="tfo" placeholder="Ex: Pix do Arthur para emprestar à Maria">
-  <div class="g2" style="margin-top:8px"><button class="b" style="margin:0" onclick="tfAdd('aporte')"> Aporte do Arthur</button><button class="b" style="margin:0;background:#d97706" onclick="tfAdd('retirada')"> Retirada p/ DINHEIRO TOTAL</button></div>
-  <details style="margin-top:10px"><summary class="mu" style="cursor:pointer">Transferências (${L.length})</summary>${L.map(t=>`<div class="row"><div><b>${t.tipo==='aporte'?' Aporte do Arthur':' Retirada p/ DINHEIRO TOTAL'}</b><div class="mu">${fd(t.d)}${t.obs?' · '+esc(t.obs):''}${t.impk?' ·  extrato':''}</div></div><div style="text-align:right"><b>${R(t.v)}</b><br><button class="b s" style="margin-top:4px" onclick="tfDel('${t.id}')">✕</button></div></div>`).join('')||'<p class="mu">Nenhuma ainda.</p>'}</details>
+  <div class="g2" style="margin-top:8px"><button class="b" style="margin:0" onclick="tfAdd('aporte')"> Aporte do Arthur</button></div>
+  <details style="margin-top:10px"><summary class="mu" style="cursor:pointer">Transferências (${L.length})</summary>${L.map(t=>`<div class="row"><div><b>${dvNome(t)}</b><div class="mu">${fd(t.d)}${t.obs?' · '+esc(t.obs):''}${t.impk?' ·  extrato':''}</div></div><div style="text-align:right"><b>${R(t.v)}</b><br><button class="b s" style="margin-top:4px" onclick="tfDel('${t.id}')">✕</button></div></div>`).join('')||'<p class="mu">Nenhuma ainda.</p>'}</details>
   <details style="margin-top:8px"><summary class="mu" style="cursor:pointer"> Início do caixa próprio</summary><div class="mu">Antes desta data tudo passava pelo DINHEIRO TOTAL, então o caixa começa daqui.</div><div class="g2"><div><label>Começa em</label><input type="date" id="cxd" value="${X.ini}"></div><div><label>Saldo inicial (R$)</label><input type="number" id="cxi" inputmode="decimal" step="0.01" value="${X.s0}"></div></div><button class="b s" style="margin-top:8px" onclick="cxSalva()">Salvar início</button></details></div>`}
 async function tfAdd(tipo){const d=$('#tfd').value,v=Math.round((+String($('#tfv').value).replace(',','.'))*100)/100;if(!d||!(v>0))return say('Coloque a data e o valor.');
   try{await db.collection('transf').doc('t'+Date.now().toString(36)).set({d,v,tipo,obs:$('#tfo').value.trim()});say('Transferência salva ✓')}catch(e){say('Não foi possível salvar.')}}
-async function tfDel(id){if(!await askC('Apagar esta transferência?'))return;try{await db.collection('transf').doc(id).delete()}catch(e){}}
+async function tfDel(id){if(!await askC('Apagar esta transferência?'))return;try{await db.collection('transf').doc(id).delete()}catch(e){return say('Não foi possível apagar.')}
+  const fe='esc_'+id;if(finData.entry.some(e=>e.id===fe)){const {error}=await SB.from('finance_records').delete().eq('user_id',window.SBUID).eq('kind','entry').eq('id',fe);if(error)return say('Apague também o lançamento no pessoal: '+error.message);finData.entry=finData.entry.filter(e=>e.id!==fe)}render()}
 async function cxSalva(){const o={...cfg,cxData:$('#cxd').value||cxIni(),cxIni:+$('#cxi').value||0};try{await db.doc('config/msg').set(o);cfg=o;say('Salvo ✓');rx()}catch(e){say('Não foi possível salvar')}}
 
 /* ---------- Atrasadas ---------- */
@@ -464,6 +494,7 @@ const FIN_DEFAULT_CATEGORIES=[
  if(tab==='f')rf();if(tab==='v')rv();return true;
 }
 async function finDel(kind,id){
+ if(kind==='entry'&&id.startsWith('esc_')&&trfs.some(t=>'esc_'+t.id===id))return tfDel(id.slice(4));
  if(!await askC('Excluir este registro do financeiro pessoal?'))return;
  const {error}=await SB.from('finance_records').delete().eq('user_id',window.SBUID).eq('kind',kind).eq('id',id);
  if(error)return say('Erro ao excluir: '+error.message);
@@ -488,7 +519,7 @@ async function finSalvaAbertura(){
  if(await finPut('opening',dia,{amount:Math.round(v*100)/100,date:dia}))say('Abertura do dia '+fd(dia)+' salva.');
 }
 function escMov(){const X=cxCalc(),M=[];
- trfs.forEach(t=>{if((t.d||'')<X.ini)return;const ap=t.tipo==='aporte';M.push({d:t.d,v:(ap?1:-1)*(+t.v||0),t:ap?'Aporte do Arthur':'Retirada p/ DINHEIRO TOTAL'})});
+ trfs.forEach(t=>{if((t.d||'')<X.ini)return;const ap=t.tipo==='aporte';M.push({d:t.d,v:(ap?1:-1)*(+t.v||0),t:dvNome(t)})});
  loans.forEach(l=>{const c=clients.find(x=>x.id==l.cid)||{name:'Cliente'};if((l.start||'')>=X.ini)M.push({d:l.start,v:-(+l.value||0),t:'Empréstimo para '+c.name});
   (l.sch||[]).forEach((i,k)=>{if(i.paid&&(i.paidOn||'')>=X.ini)M.push({d:i.paidOn,v:+i.val||0,t:c.name+' · parcela '+(i.n||k+1)+'/'+(l.sch||[]).length})})});
  return{X,M}}
@@ -542,7 +573,7 @@ function rf(){
  $('#f').innerHTML=`
  <div class="fhd"><div><h2>Financeiro pessoal</h2><div class="mu">Suas contas, separado dos empréstimos.</div></div></div>
   <button class="b fnew" onclick="finNew()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Novo lançamento</button>
-  ${finDiaBar()}${finCardPessoal()}
+  ${finDiaBar()}${finCardPessoal()}${dvBox()}
  <h3 class="fsec">Resumo geral</h3><div class="fres">${(()=>{const ven=sum(over,'payable')+sum(over,'receivable'),it=(c,ic,l,v,x)=>'<div class="fr '+c+'"><i>'+ic+'</i><span><small>'+l+'</small><b>'+finMoney(v)+'</b>'+(x?'<em>'+x+'</em>':'')+'</span></div>';return it('fr-c','<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16 14.5h2"/></svg>','Saldo das contas',saldo,A.length?'':'nenhuma conta cadastrada')+it('fr-p','<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>','A pagar',sum(unpaid,'payable'),'')+it('fr-r','<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>','A receber',sum(unpaid,'receivable'),'')+it(ven>0?'fr-v on':'fr-v','<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>','Vencidas',ven,ven>0?'':'nada vencido')})()}</div>
  <div class="c"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Minhas contas</h3><div style="display:flex;gap:6px"><button class="b s" onclick="finTransfer()">Transferir</button><button class="b s" onclick="finAccountNew()">Adicionar conta</button></div></div>
  ${A.map(a=>'<div class="row"><div><b>'+esc(a.name)+'</b><div class="mu">'+esc(a.bank||'Conta pessoal')+'</div></div><b>'+finMoney(finBal(a))+'</b><button class="b s" onclick="finDel(\'account\',\''+a.id+'\')">Excluir</button></div>').join('')||'<p class="mu">Cadastre sua conta bancária ou carteira para acompanhar os saldos.</p>'}</div>
@@ -584,6 +615,7 @@ function finNew(editId){
  const old=document.getElementById('finModal');if(old)old.remove();
  const A=finData.account,C=finData.category,editing=!!editId,e=editing?finData.entry.find(x=>x.id===editId):null;
  if(editing&&!e)return say('Lançamento não encontrado.');
+ if(editing&&editId.startsWith('esc_'))return say('Para corrigir, apague este lançamento e use os botões de "Devemos ao Escobar".');
  if(editing&&(e.type==='transfer_in'||e.type==='transfer_out'))return say('Edite transferências pela opção Transferir.');
  const val=v=>esc(v==null?'':String(v));
  const m=document.createElement('div');m.id='finModal';m.style.cssText='position:fixed;inset:0;z-index:1000;background:#0009;display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto';
@@ -707,7 +739,7 @@ async function dpAplica(){const L=loans.filter(l=>l.cid==DP.cid);if(!await askC(
   await save('loans',l.id,{...strip(l),sch:ns,total:r2(ns.reduce((a,x)=>a+(+x.val||0),0))});
   for(const p of dpPix()){let ch=false;(p.links||[]).forEach(x=>{if(x.lid==l.id&&map[x.k]!=null&&map[x.k]!=x.k){x.k=map[x.k];ch=true}});if(ch)await dpSalva(p)}}
  say('Aplicado ✓');dpR()}
-function askC(m){return new Promise(r=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#0009;z-index:60;display:flex;align-items:center;justify-content:center;padding:20px';d.innerHTML='<div class="c" style="max-width:380px;width:100%;margin:0"><div class="askm" style="white-space:pre-line;margin-bottom:12px"></div><div style="display:flex;gap:8px"><button type="button" class="b s" style="flex:1;margin:0">Cancelar</button><button type="button" class="b" style="flex:1;margin:0">Confirmar</button></div></div>';d.querySelector('.askm').textContent=m;const bt=d.querySelectorAll('button');bt[0].onclick=()=>{d.remove();r(false)};bt[1].onclick=()=>{d.remove();r(true)};document.body.appendChild(d)})}
+function askC(m){return new Promise(r=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#0009;z-index:1100;display:flex;align-items:center;justify-content:center;padding:20px';d.innerHTML='<div class="c" style="max-width:380px;width:100%;margin:0"><div class="askm" style="white-space:pre-line;margin-bottom:12px"></div><div style="display:flex;gap:8px"><button type="button" class="b s" style="flex:1;margin:0">Cancelar</button><button type="button" class="b" style="flex:1;margin:0">Confirmar</button></div></div>';d.querySelector('.askm').textContent=m;const bt=d.querySelectorAll('button');bt[0].onclick=()=>{d.remove();r(false)};bt[1].onclick=()=>{d.remove();r(true)};document.body.appendChild(d)})}
 
 const $=s=>document.querySelector(s),R=n=>'R$ '+(+n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const MOD={diario:{n:'Diário',d:1},diariot:{n:'Diário (todo dia, c/ domingo)',d:1},dias7:{n:'7 dias',d:7},semanal:{n:'Semanal',d:7},quinzenal:{n:'Quinzenal',d:15},mensal:{n:'Mensal',d:30},negociado:{n:'Personalizado',d:15}};
@@ -897,7 +929,7 @@ function rx(){const t=today();let a=t,b=t;
  const D={},g=d=>D[d]||(D[d]={out:0,inn:0,rec:0}),inr=d=>d>=a&&d<=b;
  loans.forEach(l=>{if(inr(l.start))g(l.start).out+=l.value;l.sch.forEach(i=>{if(i.paid&&i.paidOn&&inr(i.paidOn))g(i.paidOn).inn+=i.val;if(!i.paid&&inr(i.due))g(i.due).rec+=i.val})});
  const ks=Object.keys(D).sort(),T=k=>ks.reduce((x,d)=>x+D[d][k],0);
- $('#x').innerHTML=`${cxBox()}${resumo()}<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${Object.keys(FL).map(k=>`<button class="b s" style="${k==cf?'background:var(--ac);color:#fff':''}" onclick="cf='${k}';rx()">${FL[k]}</button>`).join('')}</div><div class="mu">${fd(a)} até ${fd(b)}</div>
+ $('#x').innerHTML=`${dvBox()}${cxBox()}${resumo()}<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${Object.keys(FL).map(k=>`<button class="b s" style="${k==cf?'background:var(--ac);color:#fff':''}" onclick="cf='${k}';rx()">${FL[k]}</button>`).join('')}</div><div class="mu">${fd(a)} até ${fd(b)}</div>
  <div class="g2" style="margin-top:8px"><div class="k r"><small>Saiu (emprestado)</small><b>${R(T('out'))}</b></div><div class="k"><small>Entrou (recebido)</small><b>${R(T('inn'))}</b></div><div class="k"><small>Saldo (entrou - saiu)</small><b>${R(T('inn')-T('out'))}</b></div><div class="k"><small>A receber no período</small><b>${R(T('rec'))}</b></div></div>
  <div class="c"><h2>Dia a dia</h2>${ks.map(d=>`<div class="row"><b>${fd(d)}</b><div class="mu" style="text-align:right">${D[d].out?'Saiu '+R(D[d].out)+'<br>':''}${D[d].inn?'<span class="ok">Entrou '+R(D[d].inn)+'</span><br>':''}${D[d].rec?'A receber '+R(D[d].rec):''}</div></div>`).join('')||'<p class="mu">Sem movimento no período.</p>'}</div>`}
 const DEF={pix:'',hora:'17:00',
@@ -1231,7 +1263,7 @@ async function save(col,id,o){if(!db)return say('Sem conexão com o banco de dad
  db.doc('config/msg').onSnapshot(s=>{cfg={...DEF,...(s.exists?s.data():{})};window._cfgOk=1;if(!document.activeElement?.matches('input,select,textarea'))renderAgendado();aplicaMulta()},()=>{});
  db.collection('requests').onSnapshot(s=>{reqs=s.docs.map(d=>({id:d.id,...d.data()}));if(tab=='h'||(tab=='p'&&!document.activeElement?.matches('input,textarea')))renderAgendado()},()=>{});
  db.collection('extrato').onSnapshot(s=>{extr=s.docs.map(d=>({id:d.id,...d.data()}));if(tab=='e'||tab=='z')renderAgendado();if(DP)dpR()},()=>{});
-  db.collection('transf').onSnapshot(s=>{trfs=s.docs.map(d=>({id:d.id,...d.data()}));if(['x','h','z'].includes(tab)&&!document.activeElement?.matches('input,select,textarea'))renderAgendado()},()=>{});
+  db.collection('transf').onSnapshot(s=>{trfs=s.docs.map(d=>({id:d.id,...d.data()}));if(['x','h','z','f','v'].includes(tab)&&!document.activeElement?.matches('input,select,textarea'))renderAgendado()},()=>{});
   db.collection('pixcli').onSnapshot(s=>{pixcli=s.docs.map(d=>({id:d.id,...d.data()}));if(DP)dpR()},()=>{});
 
  db.collection('loans').onSnapshot(s=>{loans=s.docs.map(d=>({id:d.id,...d.data()}));if(DP)setTimeout(dpR,0);if(!document.activeElement?.matches('input,select,textarea')&&!(tab=='l'&&document.querySelector('#l details[open]')))renderAgendado();aplicaMulta()},()=>{});
