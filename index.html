@@ -583,7 +583,7 @@ function rf(){
   <div class="mu" style="margin-top:8px">${flab}${finCat?' · '+esc(finCatNome()):''} · ${filtered.length} lançamento${filtered.length===1?'':'s'}${finCat?' <button class="lnk" style="margin:0 0 0 6px" onclick="finCat=\'\';rf()">Ver todas as categorias</button>':''}</div>
   <div class="g2" style="margin:6px 0"><div class="k"><small>Entrou (pago)</small><b>${finMoney(pe)}</b></div><div class="k r"><small>Saiu (pago)</small><b>${finMoney(ps)}</b></div><div class="k"><small>Resultado</small><b>${finMoney(pe-ps)}</b></div><div class="k"><small>Em aberto</small><b>${finMoney(pap)}${par?' / +'+finMoney(par):''}</b></div></div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">${[['all','Todos'],['pending','Em aberto'],['overdue','Vencidos'],['paid','Pagos/recebidos']].map(x=>'<button class="b s" style="'+(finFilter===x[0]?'background:var(--ac);color:#fff':'')+'" onclick="finFilter=\''+x[0]+'\';rf()">'+x[1]+'</button>').join('')}</div>
- ${filtered.map(e=>{const cat=C.find(x=>x.id===e.category_id),acc=A.find(x=>x.id===e.account_id),late=e.status!=='paid'&&e.due<t;return '<div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>'+esc(e.title)+'</b><div class="mu">'+(e.type==='payable'?'A pagar':e.type==='receivable'?'A receber':'Transferência')+' · '+esc(cat?(cat.parent_name?cat.parent_name+' / '+cat.name:cat.name):'Sem categoria')+' · '+fd(finQuando(e)||e.due)+(e.installment_total?' · '+e.installment_no+'/'+e.installment_total:'')+'</div><div class="mu">'+esc(acc?acc.name:'Sem conta')+(e.repeat_label?(finFixoDe(e)?' · Fixo: ':' · Recorrente: ')+esc(e.repeat_label):'')+'</div></div><div style="text-align:right;white-space:nowrap"><b style="color:'+(e.type==='payable'?'var(--rd)':'var(--gr)')+'">'+finMoney(e.amount)+'</b><div class="mu">'+(e.status==='paid'?'Concluído':late?'Vencido':'Em aberto')+'</div><div style="display:flex;gap:4px;justify-content:flex-end;margin-top:5px">'+(e.status==='paid'?'':'<button class="b s" onclick="finSettle(\''+e.id+'\')">Baixar</button>')+(e.type==='transfer_in'||e.type==='transfer_out'?'':'<button class="b s" onclick="finNew(\''+e.id+'\')">Editar</button>')+'<button class="b s" onclick="finDel(\'entry\',\''+e.id+'\')">Excluir</button></div></div></div>'}).join('')||'<p class="mu">Nenhum lançamento neste filtro.</p>'}
+ ${filtered.map(e=>{const cat=C.find(x=>x.id===e.category_id),acc=A.find(x=>x.id===e.account_id),late=e.status!=='paid'&&e.due<t;return '<div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>'+esc(e.title)+'</b><div class="mu">'+(e.type==='payable'?'A pagar':e.type==='receivable'?'A receber':'Transferência')+' · '+esc(cat?(cat.parent_name?cat.parent_name+' / '+cat.name:cat.name):'Sem categoria')+' · '+fd(finQuando(e)||e.due)+(e.installment_total?' · '+e.installment_no+'/'+e.installment_total:'')+'</div><div class="mu">'+esc(acc?acc.name:'Sem conta')+(e.repeat_label?(finFixoDe(e)?' · Fixo: ':' · Recorrente: ')+esc(e.repeat_label):'')+'</div></div><div style="text-align:right;white-space:nowrap"><b style="color:'+(e.type==='payable'?'var(--rd)':'var(--gr)')+'">'+finMoney(e.amount)+'</b><div class="mu">'+(e.status==='paid'?'Concluído':late?'Vencido':'Em aberto')+'</div><div style="display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap;margin-top:5px">'+(e.type==='transfer_in'||e.type==='transfer_out'?'':e.status==='paid'?'<button class="b s" onclick="finDesfaz(\''+e.id+'\')">Desfazer baixa</button>':'<button class="b s" onclick="finSettle(\''+e.id+'\')">Baixar</button>')+(e.type==='transfer_in'||e.type==='transfer_out'?'':'<button class="b s" onclick="finNew(\''+e.id+'\')">Editar</button>')+'<button class="b s" onclick="finDel(\'entry\',\''+e.id+'\')">Excluir</button></div></div></div>'}).join('')||'<p class="mu">Nenhum lançamento neste filtro.</p>'}
  </div>`;
 }
 async function finTransfer(){
@@ -624,7 +624,7 @@ function finNew(editId){
  <label>Vencimento / recebimento</label><input id="finDue" type="date" value="${val(e?.due||finToday())}">
  <label>Conta</label><select id="finAccount"><option value="">Sem conta definida</option>${A.map(a=>'<option value="'+esc(a.id)+'" '+(e?.account_id===a.id?'selected':'')+'>'+esc(a.name)+'</option>').join('')}</select>
  <label>Categoria</label><select id="finCategory"><option value="">Sem categoria</option>${C.map(a=>'<option value="'+esc(a.id)+'" '+(e?.category_id===a.id?'selected':'')+'>'+esc(a.parent_name?a.parent_name+' / '+a.name:a.name)+'</option>').join('')}</select>
- ${editing?'<div class="mu" style="margin-top:8px">'+(finFixoDe(e)?'Conta fixa: ao salvar, você escolhe se muda só este lançamento ou este e os próximos.':'A edição altera somente este lançamento. As demais parcelas e recorrências permanecem iguais.')+'</div>':'<label>Parcelas</label><input id="finParts" type="number" min="1" max="120" value="1"><label>Recorrência</label><select id="finRepeat"><option value="none">Não repetir</option><optgroup label="Fixo (sem data de fim)"><option value="fweek">Fixo semanal</option><option value="fmonth">Fixo mensal</option><option value="fyear">Fixo anual</option></optgroup><optgroup label="Só 12 vezes"><option value="week">Semanal, 12 vezes</option><option value="month">Mensal, 12 vezes</option><option value="year">Anual, 12 vezes</option></optgroup></select>'}
+ ${editing?'<div class="mu" style="margin-top:8px">'+(finFixoDe(e)?'Conta fixa: ao salvar, você escolhe se muda só este lançamento ou este e os próximos.':'Ao salvar, você escolhe se muda só este ou também os outros em aberto. Os já pagos não mudam.')+'</div>':'<label>Parcelas</label><input id="finParts" type="number" min="1" max="120" value="1"><label>Recorrência</label><select id="finRepeat"><option value="none">Não repetir</option><optgroup label="Fixo (sem data de fim)"><option value="fweek">Fixo semanal</option><option value="fmonth">Fixo mensal</option><option value="fyear">Fixo anual</option></optgroup><optgroup label="Só 12 vezes"><option value="week">Semanal, 12 vezes</option><option value="month">Mensal, 12 vezes</option><option value="year">Anual, 12 vezes</option></optgroup></select>'}
  <label>Observações</label><textarea id="finNotes" rows="2">${val(e?.notes)}</textarea>
  <button class="b" style="width:100%;margin-top:12px" onclick="finCreate(${editing?'\''+editId+'\'':'null'})">${editing?'Salvar alterações':'Salvar lançamento'}</button></div>`;
  document.body.appendChild(m);
@@ -645,15 +645,18 @@ async function finCreate(editId){
    return;
   }
   const series=old.group?finData.entry.filter(x=>x.group===old.group&&(x.type==='payable'||x.type==='receivable')):[old];
-  const others=series.filter(x=>x.id!==editId);
-  const applyOthers=others.length>0&&await askC('Deseja aplicar estas alterações automaticamente às outras '+(old.installment_total?'parcelas':'ocorrências')+' deste lançamento? Escolha cancelar para alterar somente esta.');
-  const baseTitle=title.replace(/\s*\(\d+\/\d+\)$/,'');
+  const others=series.filter(x=>x.id!==editId&&x.status!=='paid');
+  const baseTitle=title.replace(/\s*\(\d+\/\d+\)$/,''),oldBase=String(old.title||'').replace(/\s*\(\d+\/\d+\)$/,'');
+  /* Nas outras parcelas só entra o que mudou nesta; as já pagas nunca são alteradas. */
+  const mud={};if(amount!==+old.amount)mud.amount=amount;if(type!==old.type)mud.type=type;if(account_id!==(old.account_id||null))mud.account_id=account_id;if(category_id!==(old.category_id||null))mud.category_id=category_id;if(notes!==String(old.notes||'').trim())mud.notes=notes;
+  const temMud=Object.keys(mud).length>0||baseTitle!==oldBase||due!==old.due;
+  const applyOthers=temMud&&others.length>0&&await askC('Mudar também as outras '+others.length+' '+(old.installment_total?'parcelas':'ocorrências')+' em aberto?\n\nConfirmar: esta e as outras em aberto.\nCancelar: só esta.\n\nAs já pagas não mudam.');
   const shift=old.due&&due?Math.round((new Date(due+'T12:00:00').getTime()-new Date(old.due+'T12:00:00').getTime())/86400000):0;
-  const targets=applyOthers?series:[old];
+  const targets=applyOthers?[old,...others]:[old];
   const results=await Promise.all(targets.map(x=>{
    let nextDue=due;if(applyOthers&&x.id!==editId&&x.due){const dt=new Date(x.due+'T12:00:00');dt.setDate(dt.getDate()+shift);nextDue=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0')}
-   const nextTitle=applyOthers&&x.installment_total?baseTitle+' ('+x.installment_no+'/'+x.installment_total+')':baseTitle;
-   return finPut('entry',x.id,{...x,title:nextTitle,amount,due:nextDue,type,account_id,category_id,notes});
+   if(x.id!==editId)return finPut('entry',x.id,{...x,...mud,due:nextDue,...(baseTitle!==oldBase?{title:x.installment_total?baseTitle+' ('+x.installment_no+'/'+x.installment_total+')':baseTitle}:{})});
+   return finPut('entry',x.id,{...x,title,amount,due:nextDue,type,account_id,category_id,notes});
   }));
   if(results.every(Boolean)){document.getElementById('finModal')?.remove();say(applyOthers?'Lançamento e demais parcelas atualizados.':'Lançamento atualizado.');rf()}
   return;
@@ -672,6 +675,12 @@ async function finCreate(editId){
   rows.push(finPut('entry',group+'_'+(i+1),{group,title:(parts>1?title+' ('+(i+1)+'/'+parts+')':title),type,amount:v,due:finDateAdd(due,i,unit),status:'open',account_id,category_id,notes,installment_no:parts>1?i+1:null,installment_total:parts>1?parts:null,repeat_label:repeat==='none'?'':({week:'semanal',month:'mensal',year:'anual'}[repeat]),created_at:finToday()}));
  }
  const ok=await Promise.all(rows);if(ok.every(Boolean)){document.getElementById('finModal').remove();say('Lançamento salvo.');rf()}
+}
+async function finDesfaz(id){
+ const e=finData.entry.find(x=>x.id===id);if(!e||e.status!=='paid')return;
+ if(!await askC('Desfazer a baixa de "'+e.title+'" ('+finMoney(e.amount)+')?\n\nEle volta para em aberto, com vencimento em '+fd(e.due)+', e o valor '+(e.type==='receivable'?'sai do':'volta para o')+' saldo pessoal.'))return;
+ const n={...e,status:'open'};delete n.paid_at;
+ if(await finPut('entry',id,n))say('Baixa desfeita. O lançamento voltou para em aberto.');
 }
 async function finSettle(id){
  const e=finData.entry.find(x=>x.id===id);if(!e)return;
