@@ -661,13 +661,15 @@ async function finCreate(editId){
   const baseTitle=title.replace(/\s*\(\d+\/\d+\)$/,''),oldBase=String(old.title||'').replace(/\s*\(\d+\/\d+\)$/,'');
   /* Nas outras parcelas só entra o que mudou nesta; as já pagas nunca são alteradas. */
   const mud={};if(amount!==+old.amount)mud.amount=amount;if(type!==old.type)mud.type=type;if(account_id!==(old.account_id||null))mud.account_id=account_id;if(category_id!==(old.category_id||null))mud.category_id=category_id;if(notes!==String(old.notes||'').trim())mud.notes=notes;
-  const temMud=Object.keys(mud).length>0||baseTitle!==oldBase||due!==old.due;
-  const applyOthers=temMud&&others.length>0&&await askC('Mudar também as outras '+others.length+' '+(old.installment_total?'parcelas':'ocorrências')+' em aberto?\n\nConfirmar: esta e as outras em aberto.\nCancelar: só esta.\n\nAs já pagas não mudam.');
-  const shift=old.due&&due?Math.round((new Date(due+'T12:00:00').getTime()-new Date(old.due+'T12:00:00').getTime())/86400000):0;
+  const temMud=Object.keys(mud).length>0||baseTitle!==oldBase;
+  let applyOthers=temMud&&others.length>0&&await askC('Mudar também as outras '+others.length+' '+(old.installment_total?'parcelas':'ocorrências')+' em aberto?\n\nConfirmar: esta e as outras em aberto.\nCancelar: só esta.\n\nAs já pagas não mudam.');
+  let shift=old.due&&due?Math.round((new Date(due+'T12:00:00').getTime()-new Date(old.due+'T12:00:00').getTime())/86400000):0;
+  /* Mudar a data de uma parcela não arrasta as outras, a não ser que a pessoa confirme */
+  if(shift&&others.length){const n=Math.abs(shift),mv=await askC('Você mudou a data desta para '+fd(due)+'.\n\nMudar também a data das outras '+others.length+' em aberto, '+n+(n===1?' dia ':' dias ')+(shift<0?'para antes':'para depois')+'?\n\nConfirmar: mexe em todas as datas.\nCancelar: só a data desta.');if(!mv)shift=0;else applyOthers=applyOthers||(temMud?'data':true)}
   const targets=applyOthers?[old,...others]:[old];
   const results=await Promise.all(targets.map(x=>{
    let nextDue=due;if(applyOthers&&x.id!==editId&&x.due){const dt=new Date(x.due+'T12:00:00');dt.setDate(dt.getDate()+shift);nextDue=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0')}
-   if(x.id!==editId)return finPut('entry',x.id,{...x,...mud,due:nextDue,...(baseTitle!==oldBase?{title:x.installment_total?baseTitle+' ('+x.installment_no+'/'+x.installment_total+')':baseTitle}:{})});
+   if(x.id!==editId)return finPut('entry',x.id,{...x,...(applyOthers==='data'?{}:mud),due:nextDue,...(baseTitle!==oldBase&&applyOthers!=='data'?{title:x.installment_total?baseTitle+' ('+x.installment_no+'/'+x.installment_total+')':baseTitle}:{})});
    return finPut('entry',x.id,{...x,title,amount,due:nextDue,type,account_id,category_id,notes});
   }));
   if(results.every(Boolean)){document.getElementById('finModal')?.remove();say(applyOthers?'Lançamento e demais parcelas atualizados.':'Lançamento atualizado.');rf()}
