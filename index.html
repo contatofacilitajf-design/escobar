@@ -649,7 +649,7 @@ async function finCreate(editId){
   const fx=finFixoDe(old);
   if(fx){
    const prox=finData.entry.filter(x=>x.group===old.group&&x.id!==editId&&x.status!=='paid'&&x.due>old.due);
-   const todos=await askC('Mudar também os próximos lançamentos desta conta fixa?\n\nConfirmar: este e os próximos.\nCancelar: só este.');
+   const todos=await askC('Mudar também os próximos lançamentos desta conta fixa?','Só este','Este e os próximos');
    const mudou=due!==old.due,novo={title,amount,type,account_id,category_id,notes};
    const res=await Promise.all([finPut('entry',old.id,{...old,...novo,due}),...(todos?prox.map(x=>finPut('entry',x.id,{...x,...novo,due:mudou?finDateAdd(due,finPassos(old.due,x.due,fx.unit),fx.unit):x.due})):[])]);
    if(todos)res.push(await finPut('recurring',fx.id,{...fx,...novo,...(mudou?{start:due,n:finPassos(old.due,finDateAdd(fx.start,fx.n,fx.unit),fx.unit)}:{})}));
@@ -662,10 +662,10 @@ async function finCreate(editId){
   /* Nas outras parcelas só entra o que mudou nesta; as já pagas nunca são alteradas. */
   const mud={};if(amount!==+old.amount)mud.amount=amount;if(type!==old.type)mud.type=type;if(account_id!==(old.account_id||null))mud.account_id=account_id;if(category_id!==(old.category_id||null))mud.category_id=category_id;if(notes!==String(old.notes||'').trim())mud.notes=notes;
   const temMud=Object.keys(mud).length>0||baseTitle!==oldBase;
-  let applyOthers=temMud&&others.length>0&&await askC('Mudar também as outras '+others.length+' '+(old.installment_total?'parcelas':'ocorrências')+' em aberto?\n\nConfirmar: esta e as outras em aberto.\nCancelar: só esta.\n\nAs já pagas não mudam.');
+  let applyOthers=temMud&&others.length>0&&await askC('Mudar também as outras '+others.length+' '+(old.installment_total?'parcelas':'ocorrências')+' em aberto?\n\nAs já pagas não mudam.','Só esta','Todas');
   let shift=old.due&&due?Math.round((new Date(due+'T12:00:00').getTime()-new Date(old.due+'T12:00:00').getTime())/86400000):0;
   /* Mudar a data de uma parcela não arrasta as outras, a não ser que a pessoa confirme */
-  if(shift&&others.length){const n=Math.abs(shift),mv=await askC('Você mudou a data desta para '+fd(due)+'.\n\nMudar também a data das outras '+others.length+' em aberto, '+n+(n===1?' dia ':' dias ')+(shift<0?'para antes':'para depois')+'?\n\nConfirmar: mexe em todas as datas.\nCancelar: só a data desta.');if(!mv)shift=0;else applyOthers=applyOthers||(temMud?'data':true)}
+  if(shift&&others.length){const n=Math.abs(shift),mv=await askC('Você mudou a data desta para '+fd(due)+'.\n\nMudar também a data das outras '+others.length+' em aberto, '+n+(n===1?' dia ':' dias ')+(shift<0?'para antes':'para depois')+'?','Só esta','Todas');if(!mv)shift=0;else applyOthers=applyOthers||(temMud?'data':true)}
   const targets=applyOthers?[old,...others]:[old];
   const results=await Promise.all(targets.map(x=>{
    let nextDue=due;if(applyOthers&&x.id!==editId&&x.due){const dt=new Date(x.due+'T12:00:00');dt.setDate(dt.getDate()+shift);nextDue=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0')}
@@ -760,7 +760,7 @@ async function dpAplica(){const L=loans.filter(l=>l.cid==DP.cid);if(!await askC(
   await save('loans',l.id,{...strip(l),sch:ns,total:r2(ns.reduce((a,x)=>a+(+x.val||0),0))});
   for(const p of dpPix()){let ch=false;(p.links||[]).forEach(x=>{if(x.lid==l.id&&map[x.k]!=null&&map[x.k]!=x.k){x.k=map[x.k];ch=true}});if(ch)await dpSalva(p)}}
  say('Aplicado ✓');dpR()}
-function askC(m){return new Promise(r=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#0009;z-index:1100;display:flex;align-items:center;justify-content:center;padding:20px';d.innerHTML='<div class="c" style="max-width:380px;width:100%;margin:0"><div class="askm" style="white-space:pre-line;margin-bottom:12px"></div><div style="display:flex;gap:8px"><button type="button" class="b s" style="flex:1;margin:0">Cancelar</button><button type="button" class="b" style="flex:1;margin:0">Confirmar</button></div></div>';d.querySelector('.askm').textContent=m;const bt=d.querySelectorAll('button');bt[0].onclick=()=>{d.remove();r(false)};bt[1].onclick=()=>{d.remove();r(true)};document.body.appendChild(d)})}
+function askC(m,nao,sim){return new Promise(r=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:#0009;z-index:1100;display:flex;align-items:center;justify-content:center;padding:20px';d.innerHTML='<div class="c" style="max-width:380px;width:100%;margin:0"><div class="askm" style="white-space:pre-line;margin-bottom:12px"></div><div style="display:flex;gap:8px"><button type="button" class="b s" style="flex:1;margin:0">Cancelar</button><button type="button" class="b" style="flex:1;margin:0">Confirmar</button></div></div>';d.querySelector('.askm').textContent=m;const bt=d.querySelectorAll('button');if(nao)bt[0].textContent=nao;if(sim)bt[1].textContent=sim;bt[0].onclick=()=>{d.remove();r(false)};bt[1].onclick=()=>{d.remove();r(true)};document.body.appendChild(d)})}
 
 const $=s=>document.querySelector(s),R=n=>'R$ '+(+n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const MOD={diario:{n:'Diário',d:1},diariot:{n:'Diário (todo dia, c/ domingo)',d:1},dias7:{n:'7 dias',d:7},semanal:{n:'Semanal',d:7},quinzenal:{n:'Quinzenal',d:15},mensal:{n:'Mensal',d:30},negociado:{n:'Personalizado',d:15}};
