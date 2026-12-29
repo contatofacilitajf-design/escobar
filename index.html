@@ -571,8 +571,10 @@ async function finClaNovo(volta){
  if(await finPut('entry',g+'_1',{group:g,title:volta?FIN_CLD:FIN_CLA,type:volta?'receivable':'payable',amount:v,due:t,status:'paid',paid_at:t,account_id:null,category_id:volta?'default_receitas_e_entradas_reembolsos_e_devolucoes':'default_financeiro_emprestimos',notes:'',created_at:t}))say('Crédito atualizado.');
 }
 function finClaBox(F){
- if(!F.some(finEhCla))return '';
- const k=finClaCalc(),L=k.L.slice().sort((a,b)=>finQuando(a).localeCompare(finQuando(b))||String(a.created_at||'').localeCompare(String(b.created_at||'')));let sd=0;
+ const k=finClaCalc();
+ /* Fica sempre à vista enquanto houver saldo, em qualquer dia; só some se a pessoa estiver filtrando outra coisa */
+ if(!F.some(finEhCla)&&!(k.saldo>0&&finFilter==='all'&&!finQ&&!finTipo&&!finCat))return '';
+ const L=k.L.slice().sort((a,b)=>finQuando(a).localeCompare(finQuando(b))||String(a.created_at||'').localeCompare(String(b.created_at||'')));let sd=0;
  const H=L.map(e=>{const pg=e.type==='receivable';sd+=(pg?-1:1)*Math.round((+e.amount||0)*100);return '<div style="padding:9px 0;border-top:1px solid #8883"><div style="display:flex;justify-content:space-between;gap:8px"><span>'+fd(finQuando(e))+' · '+(pg?'Ela pagou':'Você emprestou')+'</span><b style="white-space:nowrap;color:'+(pg?'var(--gr)':'var(--rd)')+'">'+(pg?'− ':'+ ')+finMoney(e.amount)+'</b></div><div class="mu" style="display:flex;justify-content:space-between;gap:8px"><span>'+esc(e.notes||'')+'</span><span style="white-space:nowrap">ficou '+finMoney(sd/100)+'</span></div><div><button class="lnk" style="margin:2px 12px 0 0;font-size:12px" onclick="finNew(\''+e.id+'\')">corrigir</button><button class="lnk" style="margin:2px 0 0;font-size:12px" onclick="finDel(\'entry\',\''+e.id+'\')">apagar</button></div></div>'}).reverse().join('');
  const c=(l,v,cor)=>'<div style="flex:1 1 0;min-width:0"><div class="mu">'+l+'</div><b style="white-space:nowrap;'+(cor?'color:'+cor:'')+'">'+finMoney(v)+'</b></div>';
  return '<details'+(finAb.cla?' open':'')+' ontoggle="finAb.cla=this.open" style="border:1px solid #8885;border-radius:12px;padding:12px;margin:8px 0"><summary style="cursor:pointer"><b>Crédito com a Claudia</b><div style="display:flex;gap:8px;margin-top:8px">'+c('Emprestado',k.mandou)+c('Já pagou',k.voltou,'var(--gr)')+c(k.saldo>0?'Falta pagar':'Quitado',k.saldo,k.saldo>0?'var(--rd)':'')+'</div><div class="mu" style="color:var(--ac);font-weight:700;margin-top:6px">Toque para ver o histórico</div></summary>'
